@@ -156,7 +156,50 @@ pub static LEVELS: &[Level] = &[
         outputs: &["x[5]", "y[5]", "t[2]", "write", "c[12]"],
         test: Test::Sequence(raster_steps),
     },
+    Level {
+        chip: "Dot8",
+        section: SECTION,
+        title: "İkili İç Çarpım",
+        description: "a ve b birer 8 piksellik satır. İkisinde de yanan konumları say. \
+            Örneğin 11001010 ve 01101001 için sonuç 2.\n\n\
+            Her bit çifti bir çarpım verir. Sekiz çarpımı topla; sonuç 0..8 arasındadır.",
+        inputs: &["a[8]", "b[8]"],
+        outputs: &["score[4]"],
+        test: Test::Function(|i| vec![(i[0] & i[1]).count_ones() as u64]),
+    },
+    Level {
+        chip: "MatVec4",
+        section: SECTION,
+        title: "Dört Paralel Satır",
+        description: "a'nın dört baytı 4×8 ikili matrisin satırlarıdır. Her satırla aynı x \
+            vektörünün iç çarpımını hesapla. Satır 0 en düşük bayttır; sonucu out'un \
+            en düşük 4 bitine, diğer üç sonucu sırayla üstteki 4 bitlik gruplara koy.",
+        inputs: &["a[32]", "x[8]"],
+        outputs: &["out[16]"],
+        test: Test::Function(|i| vec![mat_vec(i[0], i[1])]),
+    },
+    Level {
+        chip: "MatMul",
+        section: SECTION,
+        title: "Matris Çarpımı ve Şekil Tanıma",
+        description: "4×8 ikili A ile 8×2 ikili B'yi çarp. a, MatVec4'teki gibi satır satır; \
+            b ise sütun sütun paketlidir. b'nin düşük baytı ilk sütun, yüksek baytı ikinci sütun. \
+            out'un alt 16 biti ilk sütunun, üst 16 biti ikinci sütunun MatVec4 sonucudur.\n\n\
+            Çizim alanında devreni dört şekille dene.",
+        inputs: &["a[32]", "b[16]"],
+        outputs: &["out[32]"],
+        test: Test::Function(|i| vec![mat_vec(i[0], i[1] & 255) | (mat_vec(i[0], i[1] >> 8) << 16)]),
+    },
 ];
+
+fn mat_vec(a: u64, x: u64) -> u64 {
+    (0..4)
+        .map(|row| {
+            let hits = ((a >> (8 * row)) & x).count_ones() as u64;
+            hits << (4 * row)
+        })
+        .sum()
+}
 
 /// `color` (4 bits each of red, green, blue) darkened by `near`: each
 /// channel × (k + 1) / 4, k = the top two bits of `near`.
@@ -440,6 +483,33 @@ pub fn reference(chip: &str) -> Option<ChipDef> {
     let level = crate::find(chip)?;
     let mut b = ChipBuilder::new(chip, level.inputs, level.outputs);
     match chip {
+        "Dot8" => {
+            let hits = b.chip_n("And", 8, &[b.input("a"), b.input("b")]);
+            let bits = b.split(&[1; 8], out(hits, 0));
+            let pad = b.constant(2, 0);
+            let zero = b.constant(1, 0);
+            let pairs = [0, 2, 4, 6].map(|k| {
+                let pair = b.chip("HalfAdder", &[out(bits, k), out(bits, k + 1)]);
+                b.join(&[1, 1, 2], &[out(pair, 0), out(pair, 1), pad])
+            });
+            let sums = [0, 2].map(|k| b.chip1("Adder4", &[pairs[k], pairs[k + 1], zero]));
+            let score = b.chip1("Adder4", &[sums[0], sums[1], zero]);
+            b.output("score", score);
+        }
+        "MatVec4" => {
+            let rows = b.split(&[8; 4], b.input("a"));
+            let x = b.input("x");
+            let scores = [0, 1, 2, 3].map(|k| b.chip1("Dot8", &[out(rows, k), x]));
+            let result = b.join(&[4; 4], &scores);
+            b.output("out", result);
+        }
+        "MatMul" => {
+            let cols = b.split(&[8; 2], b.input("b"));
+            let a = b.input("a");
+            let scores = [0, 1].map(|k| b.chip1("MatVec4", &[a, out(cols, k)]));
+            let result = b.join(&[16; 2], &scores);
+            b.output("out", result);
+        }
         "Simd4" => {
             let (x, y, sat) = (b.input("a"), b.input("b"), b.input("sat"));
             let xs = b.split(&[8; 4], x);

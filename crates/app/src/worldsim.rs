@@ -520,8 +520,14 @@ mod example_tests {
     }
 
     fn run(s: &mut WorldSim, w: &World, steps: u32) {
-        s.speed = steps;
-        s.run_frame(w);
+        // A frame may hit its wall-clock budget before a full GPU scan.
+        let target = s.tick + u64::from(steps);
+        while s.tick < target {
+            let before = s.tick;
+            s.speed = (target - before) as u32;
+            s.run_frame(w);
+            assert!(s.tick > before, "simulation stopped at tick {before}");
+        }
     }
 
     #[test]

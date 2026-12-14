@@ -74,6 +74,18 @@ Redistributable kurulu olmayan makinelerde de çalışır.
 
 ## Nasıl oynanır
 
+**İlk CPU + GPU deneyi:** Logoya tıkla → **GPU atölyesi** → **Çalıştır** →
+**CPU + GPU ile çalıştır**. Dört benzerlik puanını konsolda, renkli çubukları
+ekranda gör. Çizimi değiştir, kendi şablonlarını kaydet veya **Tek adım** ile
+bir satırın hesabını izle. İlk deneme için RISC-V emülatörü ve örnek MatMul
+hazır. Cpu'yu tamamlayıp Turbo'yu kapattığında kendi işlemcin, Dot8 → MatVec4 →
+MatMul seviyelerini geçtiğinde kendi GPU devren çalışır.
+[Programlama ve C arayüzü](docs/wiki/gpu.md#7-cpu-ve-gpu-birlikte).
+
+**Hücre deneyi:** `make build-c SRC=examples/c/hucre.c` ile derleyip
+`examples/c/hucre.elf` dosyasını Bilgisayar'da yükle. GPU dört hücrenin
+komşularını paralel sayar, CPU yeni nesli hesaplayıp çizer. **R** ile yeniden başlat.
+
 - Soldaki "Parçalar" listesinden bir parçayı tuvale **sürükle**.
 - Bir çıkış ucundan bir giriş ucuna sürükleyerek **tel çek**.
 - Soldaki giriş kutularına **tıklayarak** değer değiştir; teller canlı olarak yanar.
@@ -231,15 +243,21 @@ değişenler birlikte gösterilir. Referans işlemci veya tamamladığın CPU ku
 
 ## Bilgisayar
 
-İşlemciyi bitirince üstteki **Bilgisayar** açılır: senin işlemcin + 16 MB RAM +
-320×200 ekran + konsol + klavye. Örnek programlar (assembly) ya da kendi programın
-(assembly `.s` veya RISC-V ELF) yüklenebilir.
+**Bilgisayar** sekmesinde RISC-V işlemci, MatMul hızlandırıcısı, 16 MB RAM,
+320×200 ekran, konsol ve klavye birlikte çalışır. Cpu seviyesini tamamlayınca
+sekme açılır. Öncesinde **GPU atölyesi**'nden **CPU + GPU ile çalıştır**
+düğmesiyle emülatörde deneyebilirsin. Sekme o oturum boyunca açık kalır.
+**Dosyadan yükle** ile assembly (`.s`) ya da RISC-V ELF programı açabilirsin.
+**Örnekler → CPU + GPU** altında [matrix.s](crates/app/programs/matrix.s)
+hazır gelir. X çizimini dört şablonla karşılaştırır; kendi çizimin için atölyeyi kullan.
 
 - **⚡ Hızlı simülasyon:** testi geçmiş çipler kapı kapı değil, aynı davranışı gösteren
   bir Rust modeliyle simüle edilir. Kapalıyken her şey NAND seviyesinde çalışır
   (işlemci ~140 bin NAND, saniyede ~1500 komut). Açıkken saniyede ~100 bin komut.
 - **🚀 Turbo:** işlemcini testlerde karşılaştırdığımız referans emülatörü kullanır
-  (saniyede ~200 milyon komut). Doom için gerekli.
+  (saniyede ~200 milyon komut). Doom için gerekli. Turbo değişince yüklü program
+  baştan başlar. Devre işlemcisi yalnızca 0 adresinden başlar. MatMul, Turbo ve
+  hızlı simülasyon açıkken de NAND kapılarıyla çalışır.
 - **🎮 Oyna:** sadece bilgisayarın ekranını gösterir ve tam ekrana geçer; bir oyun gibi.
   Çıkmak için **F10**.
 
@@ -273,6 +291,12 @@ Bellek haritası:
 | `0x10000004` | zaman: başlangıçtan beri geçen milisaniye |
 | `0x10000008` | klavye: sıradaki tuş olayı (bit 8 = basıldı, alt bayt = tuş) |
 | `0x1000000C` | yazınca ekranı gösterir |
+| `0x10000010`, `0x10000014` | ekran genişliği ve yüksekliği |
+| `0x10000018` | rastgele sayı |
+| `0x10000020` | GPU A: dört satır, her biri 8 bit |
+| `0x10000024` | GPU B: iki 8 bitlik sütun; yazınca MatMul çalışır |
+| `0x10000028` | GPU OUT: sekiz adet 4 bitlik iç çarpım |
+| `0x1000002C` | GPU: sıfırlamadan bu yana işlem sayısı |
 | `0x11000000` | ekran pikselleri, her biri bir `0x00RRGGBB` kelimesi, satır satır |
 
 ## Gerçek donanım

@@ -548,6 +548,18 @@ pub fn hints(chip: &str) -> Vec<&'static str> {
             &["Önceki dört parçanın her biri bir iş yapar: tara, içeride mi, önde mi, hangi renk.", "FrameScan, Triangle, DepthTest ve Shade; birer tane.", "FrameScan(reset, clk) → x, y, t. Triangle(köşeler, x, y) → on. DepthTest(on, near, old) → write. Shade(color, near) → c."],
             &["Each of the four parts before does one job: scan, inside, in front, which colour.", "FrameScan, Triangle, DepthTest and Shade; one of each.", "FrameScan(reset, clk) → x, y, t. Triangle(corners, x, y) → on. DepthTest(on, near, old) → write. Shade(color, near) → c."],
         ),
+        "Dot8" => (
+            &["İki bitin çarpımı hangi kapıdır?", "And×8 çıkışını bitlere ayır. Dört HalfAdder ile ikişer ikişer say.", "Her çifti düşükten yükseğe sum, carry, 00 olarak birleştir. Üç Adder4 ile önce ikilileri, sonra iki toplamı topla. c=0."],
+            &["Which gate multiplies two bits?", "Split And×8 into bits. Count pairs with four HalfAdders.", "Join sum, carry, 00 from low to high. With three Adder4 chips add pairs, then both sums. Set c=0."],
+        ),
+        "MatVec4" => (
+            &["Her satır diğerlerinden bağımsızdır.", "a'yı dört bayta ayır; x'i bölme.", "Dört Dot8'in her birine bir bayt ve x bağla. Çıkışları (4,4,4,4) birleştir."],
+            &["Each row is independent.", "Split a into four bytes; keep x intact.", "Feed one byte and x to each of four Dot8 chips. Join their outputs (4,4,4,4)."],
+        ),
+        "MatMul" => (
+            &["Sonuç iki bağımsız sütundan oluşur.", "Aynı a'yı iki MatVec4'e dağıt.", "b'yi (8,8) böl. Baytları sırayla x girişlerine bağla. Çıkışları aynı sırayla (16,16) birleştir."],
+            &["The result has two independent columns.", "Fan out a to two MatVec4 chips.", "Split b (8,8). Wire each byte to its own x input. Join the outputs in the same order (16,16)."],
+        ),
         "FastAdd32" => (
             &["Yolu uzatan, eldenin bitten bite yürümesi. Üst baytlar eldeyi beklemeden toplanabilir mi?", "Dört Adder8: ilki normal. Diğer üç bayt için ikişer Adder8 (elde 0 ve elde 1) ve MUX×8 ile MUX.", "Bayt k için s0 = a_k+b_k+0, s1 = a_k+b_k+1. Önceki bayttan gelen elde MUX'un sel'i: sum_k = MUX(s0, s1, elde), yeni elde = MUX(s0.carry, s1.carry, elde)."],
             &["What makes the path long is the carry walking from bit to bit. Can the upper bytes be added without waiting for it?", "Four Adder8: the first as usual. For the other three bytes two Adder8 each (carry 0 and carry 1), plus MUX×8 and a MUX.", "For byte k, s0 = a_k+b_k+0 and s1 = a_k+b_k+1. The carry from the byte before is the MUX's sel: sum_k = MUX(s0, s1, carry), new carry = MUX(s0.carry, s1.carry, carry)."],

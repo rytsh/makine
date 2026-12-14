@@ -19,6 +19,7 @@ use crate::wiki::{self, Wiki};
 mod chrome;
 mod computer_ui;
 mod debug_ui;
+mod gpu_ui;
 mod hdl_ui;
 mod home_ui;
 mod inspector_ui;
@@ -137,6 +138,7 @@ pub struct App {
     /// Players on this computer; saving goes to the current one's file.
     profiles: Option<crate::profiles::Profiles>,
     home: home_ui::Home,
+    gpu: gpu_ui::Lab,
     debug: debug_ui::Debug,
     hdl: hdl_ui::HdlExport,
     /// The mini processor running a program, once solved.
@@ -235,6 +237,7 @@ impl App {
             workspace: Default::default(),
             profiles: None,
             home: Default::default(),
+            gpu: Default::default(),
             hdl: Default::default(),
             debug: debug_ui::Debug {
                 beginner: true,
@@ -527,6 +530,9 @@ impl App {
 
     fn level_panel(&mut self, ui: &mut Ui) {
         let level = self.level;
+        if matches!(level.chip, "Dot8" | "MatVec4" | "MatMul") {
+            self.gpu_button(ui);
+        }
         ui.label(level.about());
         ui.add_space(8.0);
 
@@ -883,6 +889,7 @@ impl App {
                 });
             });
         self.toast(&ctx);
+        self.gpu_window(&ctx);
         if self.showing_code() {
             if self.view == View::World {
                 egui::Panel::bottom("live_world_below_code")

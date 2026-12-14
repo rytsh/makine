@@ -7,6 +7,7 @@ mod canvas;
 mod computer;
 mod curriculum;
 mod design;
+mod gpu_lab;
 mod instruction_help;
 mod isa_lessons;
 mod lessons;

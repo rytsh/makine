@@ -353,16 +353,16 @@ impl App {
         if architecture != Architecture::RiscV {
             return;
         }
+        let mut turbo = self.turbo;
         if self.progress.solved("Cpu")
             && ui
                 .checkbox(
-                    &mut self.turbo,
+                    &mut turbo,
                     tr!("Referans işlemciyi kullan", "Use reference processor"),
                 )
                 .changed()
         {
-            self.computer = None;
-            self.debug.slow = false;
+            self.set_turbo(turbo);
         }
         if let Some(c) = &self.computer {
             ui.separator();
@@ -470,8 +470,8 @@ impl App {
         };
         if let Ok(p) = makine_rv::asm::assemble(&d.source) {
             self.debug.built = Some((d.id, d.source.clone(), p.clone()));
-            let (cpu, machine) = crate::lessons::initialize(&p, &case);
-            let mut c = crate::computer::Computer::new(crate::computer::Engine::Reference(
+            let (cpu, mut machine) = crate::lessons::initialize(&p, &case);
+            let mut c = self.new_computer(crate::computer::Engine::Reference(
                 makine_rv::emu::Cpu::new(),
             ));
             if let Err(e) = c.load_program(vec![(0, p.bytes.clone())], 0) {
@@ -479,6 +479,7 @@ impl App {
                 return;
             }
             c.engine = crate::computer::Engine::Reference(cpu);
+            machine.gpu = c.machine.gpu.take();
             c.machine = machine;
             self.debug.last_case = Some((d.id, d.source.clone(), case));
             c.source = Some((d.source, p));
@@ -592,8 +593,7 @@ impl App {
                 }
             }
         }
-        if load {
-            self.load_program(&draft.name, draft.source.as_bytes());
+        if load && self.load_program(&draft.name, draft.source.as_bytes()) {
             if let Some(c) = &mut self.computer {
                 c.running = false;
                 c.trace_enabled = true;
@@ -1016,6 +1016,7 @@ mod tests {
         assert_eq!(a.debug.report.as_ref().unwrap().passed, 0);
         a.load_failed_case();
         let c = a.computer.as_ref().unwrap();
+        assert!(c.machine.gpu.is_some());
         assert_eq!(
             (c.registers().unwrap()[10], c.registers().unwrap()[11]),
             (2, 3)

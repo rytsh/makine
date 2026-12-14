@@ -15,6 +15,8 @@ use crate::sandbox::Sandbox;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Progress {
     #[serde(default)]
+    pub gpu: crate::gpu_lab::Project,
+    #[serde(default)]
     pub notebook: crate::programming::Notebook,
     /// Work in progress, per level.
     #[serde(default)]
@@ -81,6 +83,7 @@ fn worlds_or_nothing<'de, D: serde::Deserializer<'de>>(
 impl Default for Progress {
     fn default() -> Self {
         Self {
+            gpu: Default::default(),
             notebook: Default::default(),
             designs: BTreeMap::new(),
             solutions: BTreeMap::new(),

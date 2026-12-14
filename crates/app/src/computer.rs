@@ -16,6 +16,7 @@ pub const EXAMPLES: &[(&str, &str)] = &[
     ("Merhaba", include_str!("../programs/hello.s")),
     ("Renkler", include_str!("../programs/colors.s")),
     ("Klavye", include_str!("../programs/keys.s")),
+    ("CPU + GPU", include_str!("../programs/matrix.s")),
 ];
 
 pub enum Engine {
@@ -26,6 +27,7 @@ pub enum Engine {
 }
 
 pub struct Computer {
+    pub gpu: Option<Circuit>,
     pub machine: Machine,
     pub engine: Engine,
     pub running: bool,
@@ -74,6 +76,7 @@ pub struct Trace {
 impl Computer {
     pub fn new(engine: Engine) -> Self {
         Self {
+            gpu: None,
             machine: Machine::new(RAM_BYTES),
             engine,
             running: false,
@@ -134,8 +137,45 @@ impl Computer {
         self.reset()
     }
 
+    /// Restart the loaded image (including ELF segments) on another CPU.
+    /// Keep the previous machine intact if the new CPU cannot boot it.
+    pub fn switch_engine(&mut self, engine: Engine) -> Result<(), String> {
+        let previous = std::mem::replace(&mut self.engine, engine);
+        if let Err(e) = self.reset() {
+            self.engine = previous;
+            return Err(e);
+        }
+        Ok(())
+    }
+
     pub fn reset(&mut self) -> Result<(), String> {
+        self.shadow = match &mut self.engine {
+            Engine::Circuit(cpu) => {
+                if self.entry != 0 {
+                    return Err(makine_lang::tr!(
+                        "devre işlemcisi 0 adresinden başlar",
+                        "the circuit processor starts at address 0"
+                    )
+                    .into());
+                }
+                cpu.reset()?;
+                Some(Cpu::new())
+            }
+            Engine::Reference(cpu) => {
+                *cpu = Cpu::new();
+                cpu.pc = self.entry;
+                None
+            }
+        };
+        self.shadow_lost = None;
         self.machine = Machine::new(RAM_BYTES);
+        if let Some(mut chip) = self.gpu.clone() {
+            self.machine.gpu = Some(makine_rv::machine::MatrixPort::new(move |a, b| {
+                chip.eval_values(&[a.into(), b.into()])
+                    .ok()
+                    .map(|o| o[0] as u32)
+            }));
+        }
         for (addr, bytes) in &self.image {
             self.machine.load(*addr, bytes);
         }
@@ -148,24 +188,7 @@ impl Computer {
         self.trace = None;
         self.speed_window = (Instant::now(), 0);
         self.shown_frame = u64::MAX;
-        match &mut self.engine {
-            Engine::Circuit(cpu) => {
-                if self.entry != 0 {
-                    return Err(makine_lang::tr!(
-                        "devre işlemcisi 0 adresinden başlar",
-                        "the circuit processor starts at address 0"
-                    )
-                    .into());
-                }
-                cpu.reset()?;
-                self.shadow = Some(Cpu::new());
-                self.shadow_lost = None;
-            }
-            Engine::Reference(cpu) => {
-                *cpu = Cpu::new();
-                cpu.pc = self.entry;
-            }
-        }
+        self.speed = 0.0;
         Ok(())
     }
 
@@ -393,7 +416,9 @@ impl Computer {
             if r.clicked() {
                 r.request_focus();
             }
-            if r.has_focus() || self.running {
+            // Text typed into the GPU workshop belongs to its editor, not
+            // to the program running behind it.
+            if r.has_focus() || (self.running && !ui.ctx().egui_wants_keyboard_input()) {
                 self.keyboard(ui);
             }
         }
@@ -603,24 +628,59 @@ mod tests {
         assert!(c.machine.framebuffer.iter().any(|&p| p != 0));
     }
 
+    fn build_c(name: &str) -> Option<Vec<u8>> {
+        // The build script populates a shared SDK runtime cache on first use.
+        static SDK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = SDK.lock().unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let out = std::env::temp_dir().join(format!("makine-{name}-{}.elf", std::process::id()));
+        let built = std::process::Command::new(root.join("sdk/build.sh"))
+            .arg(root.join(format!("examples/c/{name}.c")))
+            .arg("-o")
+            .arg(&out)
+            .output();
+        let o = built.ok()?;
+        if !o.status.success() {
+            eprintln!("skipping: {}", String::from_utf8_lossy(&o.stderr));
+            return None;
+        }
+        let bytes = std::fs::read(&out).unwrap();
+        std::fs::remove_file(&out).ok();
+        Some(bytes)
+    }
+
+    #[test]
+    fn cells_use_gpu_for_each_generation() {
+        let Some(bytes) = build_c("hucre") else {
+            return;
+        };
+        let (segments, entry) = parse_program("hucre", &bytes).unwrap();
+        let mut c = Computer::new(Engine::Reference(Cpu::new()));
+        c.gpu = Some(crate::gpu_lab::compile(&Default::default()).unwrap());
+        c.load_program(segments, entry).unwrap();
+        let mut first = None;
+        for _ in 0..2_000_000 {
+            c.step_n(1).unwrap();
+            if c.machine.frames == 1 && first.is_none() {
+                assert_eq!(c.machine.gpu.as_ref().unwrap().count, 160);
+                first = Some(c.machine.framebuffer.clone());
+            }
+            if c.machine.frames == 2 {
+                break;
+            }
+        }
+        assert_eq!(c.machine.frames, 2);
+        assert_eq!(c.machine.gpu.as_ref().unwrap().count, 320);
+        assert_ne!(c.machine.framebuffer, first.unwrap());
+    }
+
     /// A C program (built with sdk/build.sh, if clang is available) runs on
     /// the circuit CPU and matches the reference emulator.
     #[test]
     fn c_program_on_circuit_cpu() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let out = std::env::temp_dir().join(format!("makine-c-{}.elf", std::process::id()));
-        let built = std::process::Command::new(root.join("sdk/build.sh"))
-            .arg(root.join("examples/c/merhaba.c"))
-            .arg("-o")
-            .arg(&out)
-            .output();
-        let Ok(o) = built else { return };
-        if !o.status.success() {
-            eprintln!("skipping: {}", String::from_utf8_lossy(&o.stderr));
+        let Some(bytes) = build_c("merhaba") else {
             return;
-        }
-        let bytes = std::fs::read(&out).unwrap();
-        std::fs::remove_file(&out).ok();
+        };
         let (segs, entry) = parse_program("merhaba", &bytes).unwrap();
 
         use makine_levels::reference::reference;

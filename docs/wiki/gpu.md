@@ -1,5 +1,5 @@
 <!--
-seviyeler: Simd4, Edge, Triangle, ScanCounter, Fill, Shade, DepthTest, FrameScan, Raster3
+seviyeler: Simd4, Edge, Triangle, ScanCounter, Fill, Shade, DepthTest, FrameScan, Raster3, Dot8, MatVec4, MatMul
 -->
 # Grafik işlemci: GPU nasıl çalışır?
 
@@ -149,3 +149,50 @@ binlercesinin yan yana çalışmasıdır.
 
 Tasarımını gerçek donanımda denemek için [Gerçek çip](silikon.md) sayfasına,
 işlemcileri hızlandıran fikirler için [Hızlı işlemci](hizli.md) sayfasına bak.
+
+## 7. CPU ve GPU birlikte
+
+Ana sayfadan **GPU atölyesi**'ni aç. **Temizle** ile çizimi sil, bir harf çiz,
+bir yuvaya ad ver ve **Kaydet**'e bas. Harfi yeniden çiz, bu kez bir pikseli
+eksik bırak. **Çalıştır** ile dört şablonu karşılaştır. Çizim, şablonlar ve
+program profilde saklanır. Puan bir olasılık değil, piksel örtüşmesidir:
+2 × ortak piksel / (çizimdeki + şablondaki piksel sayısı). Boş şekil puan almaz.
+
+**Al** ile L'yi yükle ve şu programı **Tek adım** ile izle:
+
+```
+ROT
+SHIFT 1 -1
+MATCH
+```
+
+ROT saat yönünde çeyrek tur döndürür. SHIFT sağa ve aşağıya kaydırır
+(−7..7); dışarı taşan pikseller kaybolur. MIRROR sağ ve solu, INV ise açık
+ve kapalı pikselleri değiştirir. Bu ön işlemleri ana bilgisayar yapar.
+Son komut MATCH, işlenen çizimi sekiz satır halinde MatMul'a gönderir.
+
+- **Dot8:** İki baytın ortak 1 bitlerini sayar. Bit 0 soldaki pikseldir.
+- **MatVec4:** Dört Dot8, çizimin bir satırını dört şablonun aynı satırıyla karşılaştırır.
+- **MatMul:** İki MatVec4 paralel çalışır. A'nın dört baytı şablon satırlarıdır.
+  B'nin düşük baytı çizim, yüksek baytı 255'tir. Böylece OUT'un alt yarısı
+  ortak pikselleri, üst yarısı şablon piksellerini sayar. Her sonuç 4 bittir.
+  Örneğin A=FF070301 ve B=FF01 için OUT=83211111. İlk şablon düşük bitlerdedir.
+
+Devre seviyesindeki **Devreye yükle** aynı satırı tuvale taşır. Dot8 ilk
+şablonu, MatVec4 ilk sütunu alır. Atölyede MatMul testini geçene kadar örnek,
+sonrasında testi geçen son devren kullanılır.
+
+**CPU + GPU ile çalıştır**, işlenen çizimi ve şablonları bir RISC-V programına
+veri olarak ekler. CPU matrisleri tekrar GPU'ya gönderir, sonuçları toplar,
+tam yüzdeye aşağı yuvarlar ve çubukları çizer. **RISC-V kodunu kopyala** ile
+programı değiştirip `.s` olarak yükleyebilirsin. Örneğin `palette` renklerini
+değiştir. Kendi CPU'nu kullanmak için Cpu'yu tamamla ve Turbo'yu kapat.
+
+| Adres | Bilgisayarın GPU yazmaçları |
+|---|---|
+| 0x10000020 | A: dört satır |
+| 0x10000024 | B: iki sütun, yazınca hesaplanır |
+| 0x10000028 | OUT: son sonuç |
+| 0x1000002C | Sıfırlamadan bu yana işlem sayısı |
+
+C'de `#include <makine.h>` ile `mk_matmul(0xFF070301u, 0xFF01u)` aynı işi yapar.

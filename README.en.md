@@ -196,6 +196,13 @@ levels without a page. Diagrams are drawn by `docs/diagrams/make.py`
    test, screen scanner and rasterizer; then coloured pixels, a depth buffer and several
    triangles. In World your rasterizer draws a triangle on a 32×32 screen, and your scene
    rasterizer a four-triangle scene on a colour screen. [How does a GPU work?](docs/wiki/en/gpu.md)
+   Build Dot8 → MatVec4 → MatMul to compare drawings with four templates.
+   Try **Home → GPU workshop → Run → Run on CPU + GPU**. Start with the emulator
+   and example circuit, then switch off Turbo after solving Cpu to use your
+   processor. Your passing MatMul automatically replaces the example.
+   Build `make build-c SRC=examples/c/hucre.c` and load `examples/c/hucre.elf`
+   in Computer for a cellular automaton. The GPU counts neighbours for four
+   cells at once; the CPU draws each generation. Press **R** to reseed.
 
 The CPU test runs real programs on your CPU and on a reference CPU side by side and
 compares them after every instruction. When they differ, it tells you which
@@ -231,16 +238,22 @@ Use the reference processor or your completed CPU circuit.
 
 ## The computer
 
-Finishing the CPU unlocks **Bilgisayar** (computer) on the left: your CPU + 16 MB RAM +
-a 320×200 screen + console + keyboard. You can load the example programs (assembly) or
-your own (assembly `.s` or a RISC-V ELF).
+The **Computer** tab connects a RISC-V CPU, a MatMul accelerator, 16 MB of RAM,
+a 320×200 screen, a console and a keyboard. Complete Cpu to unlock the tab,
+or use **GPU workshop → Run → Run on CPU + GPU** to try the emulator first.
+The tab stays available for that session. Use **Load from file** to open
+assembly (`.s`) or a RISC-V ELF program.
+**Examples → CPU + GPU** runs [matrix.s](crates/app/programs/matrix.s) with
+an X and four templates. Use the workshop to supply your own drawing.
 
 - **⚡ Fast simulation ("Hızlı simülasyon"):** chips that passed their test are
   simulated by a Rust model with the same behaviour instead of gate by gate. When off,
   everything runs at NAND level (the CPU is ~140k NAND gates, ~1,500 instructions per
   second). When on, ~100k instructions per second.
 - **🚀 Turbo:** uses the reference emulator your CPU was tested against (~200 million
-  instructions per second). Needed for Doom.
+  instructions per second). Needed for Doom. Switching Turbo restarts the loaded
+  program. The circuit CPU requires an entry address of zero. MatMul still runs
+  at NAND level with Turbo and fast simulation enabled.
 - **🎮 Play ("Oyna"):** shows only the computer's screen and goes full screen, like a
   game. **F10** leaves.
 
@@ -274,6 +287,12 @@ Memory map:
 | `0x10000004` | timer: milliseconds since start |
 | `0x10000008` | keyboard: next key event (bit 8 = pressed, low byte = key) |
 | `0x1000000C` | write to show the screen |
+| `0x10000010`, `0x10000014` | screen width and height |
+| `0x10000018` | random number |
+| `0x10000020` | GPU A: four 8-bit rows |
+| `0x10000024` | GPU B: two 8-bit columns; write to run MatMul |
+| `0x10000028` | GPU OUT: eight 4-bit dot products |
+| `0x1000002C` | GPU dispatch count since reset |
 | `0x11000000` | screen pixels, one `0x00RRGGBB` word each, row by row |
 
 ## Real hardware

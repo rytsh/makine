@@ -1,3 +1,4 @@
 /target
 /dist
 /docs/diagrams/svg
+/examples/c/*.elf

@@ -3,8 +3,10 @@ seviyeler:
 -->
 # Bilgisayar ve programlar
 
-İşlemciyi bitirince soldaki **🖥 Bilgisayar** açılır. Senin işlemcin artık
-bir belleğe, ekrana ve klavyeye bağlı.
+Cpu seviyesini bitirince üstteki **🖥 Bilgisayar** sekmesi açılır. İşlemcin
+belleğe, ekrana, klavyeye ve MatMul'a bağlıdır. Daha önce denemek için ana
+sayfada **GPU atölyesi → Çalıştır → CPU + GPU ile çalıştır** yolunu izle.
+Bu oturumda emülatörle Bilgisayar sekmesine geri dönebilirsin.
 
 ![Devre tahtası üzerinde mantık çipleri](img/foto-breadboard.jpg)
 
@@ -23,11 +25,35 @@ ve teller.*
 | `0x10000004` | zaman: açılıştan beri geçen milisaniye |
 | `0x10000008` | klavye: sıradaki tuş olayı (bit 8 = basıldı, alt bayt = tuş) |
 | `0x1000000C` | buraya yazınca ekran güncellenir |
+| `0x10000010`, `0x10000014` | ekran genişliği ve yüksekliği |
+| `0x10000018` | rastgele sayı |
+| `0x10000020` | GPU A: dört satır |
+| `0x10000024` | GPU B: iki sütun, yazınca işlemi başlatır |
+| `0x10000028` | GPU OUT: son sonuç |
+| `0x1000002C` | GPU: sıfırlamadan bu yana işlem sayısı |
 | `0x11000000` | ekran: 320×200 piksel, her biri bir `0x00RRGGBB` kelimesi |
 
 Buna **bellek eşlemeli giriş/çıkış** (memory-mapped I/O) denir. Ekrana bir
 şey çizmek için özel bir komut gerekmez, sadece `sw`. Gerçek bilgisayarlar da
 çoğunlukla böyle çalışır.
+
+## GPU'ya veri gönder
+
+Bu programı `.s` dosyası olarak yükle. İşlemci A ve B'yi yazar, ardından
+sonucu `a0` yazmacına okur. Durduğunda `a0` değeri `0x83211111`, GPU işlem
+sayısı 1 olmalı. Sonucu tekrar okumak yeni bir işlem başlatmaz.
+
+```asm
+        li t0, 0x10000020
+        li t1, 0xFF070301
+        sw t1, 0(t0)
+        li t1, 0xFF01
+        sw t1, 4(t0)
+        lw a0, 8(t0)
+        ebreak
+```
+
+Sonucu nasıl okuyacağını [GPU sayfasında](gpu.md) öğrenebilirsin.
 
 ## İlk program
 

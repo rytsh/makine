@@ -91,13 +91,18 @@ impl App {
     }
 
     fn tabs(&mut self, ui: &mut Ui) {
-        let cpu_done = self.progress.solved("Cpu");
+        let computer_available = self.progress.solved("Cpu") || self.gpu.launched;
         let tabs: [(View, &str, &str, bool); 5] = [
             (View::Home, "⌂", tr!("Ana sayfa", "Home"), true),
             (View::Editor, "◧", tr!("Seviyeler", "Levels"), true),
             (View::World, "🌍", tr!("Dünya", "World"), true),
             (View::Wiki, "📖", "Wiki", true),
-            (View::Computer, "🖥", tr!("Bilgisayar", "Computer"), cpu_done),
+            (
+                View::Computer,
+                "🖥",
+                tr!("Bilgisayar", "Computer"),
+                computer_available,
+            ),
         ];
         for (view, icon, name, enabled) in tabs {
             let on = self.view == view || (view == View::Computer && self.view == View::Play);
@@ -106,8 +111,8 @@ impl App {
                 r
             } else {
                 r.on_disabled_hover_text(tr!(
-                    "İşlemciyi bitirince açılır",
-                    "Opens once the CPU is done"
+                    "Cpu seviyesini tamamla veya GPU atölyesinden bir program çalıştır.",
+                    "Finish Cpu or launch a program from the GPU workshop."
                 ))
             };
             if r.clicked() && !on {

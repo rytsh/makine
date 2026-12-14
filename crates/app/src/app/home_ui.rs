@@ -38,6 +38,7 @@ pub(super) fn logo() -> egui::ImageSource<'static> {
 impl App {
     /// The side panel on the home page: the parts of the game.
     pub(super) fn home_panel(&mut self, ui: &mut Ui) {
+        self.gpu_button(ui);
         theme::section(ui, tr!("Bölümler", "Sections"));
         let all = makine_levels::levels();
         let mut start = 0;
@@ -287,7 +288,7 @@ impl App {
                         if ui.button(tr!("🌍  Dünya", "🌍  World")).clicked() {
                             self.open_world();
                         }
-                        if self.progress.solved("Cpu")
+                        if (self.progress.solved("Cpu") || self.gpu.launched)
                             && ui.button(tr!("🖥  Bilgisayar", "🖥  Computer")).clicked()
                         {
                             self.view = View::Computer;

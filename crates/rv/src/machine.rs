@@ -13,6 +13,7 @@
 //! | `0x1000_0010`  | screen width (read only)                                  |
 //! | `0x1000_0014`  | screen height (read only)                                 |
 //! | `0x1000_0018`  | random number (read only)                                 |
+//! | `0x1000_0020`  | optional MatMul: A, B (dispatch), result, count (4 words) |
 //! | `0x1100_0000`  | framebuffer: one `0x00RRGGBB` word per pixel, row by row  |
 
 use std::collections::VecDeque;
@@ -27,6 +28,31 @@ pub const SCREEN_SHOW: u32 = 0x1000_000C;
 pub const SCREEN_W: u32 = 0x1000_0010;
 pub const SCREEN_H: u32 = 0x1000_0014;
 pub const RANDOM: u32 = 0x1000_0018;
+pub const GPU_A: u32 = 0x1000_0020;
+pub const GPU_B: u32 = GPU_A + 4;
+pub const GPU_OUT: u32 = GPU_A + 8;
+pub const GPU_COUNT: u32 = GPU_A + 12;
+
+/// A synchronous device. Reads (including debugger peeks) never execute it.
+pub struct MatrixPort {
+    pub a: u32,
+    pub b: u16,
+    pub out: u32,
+    pub count: u32,
+    eval: Box<dyn FnMut(u32, u16) -> Option<u32> + Send>,
+}
+
+impl MatrixPort {
+    pub fn new(eval: impl FnMut(u32, u16) -> Option<u32> + Send + 'static) -> Self {
+        Self {
+            a: 0,
+            b: 0,
+            out: 0,
+            count: 0,
+            eval: Box::new(eval),
+        }
+    }
+}
 pub const FRAMEBUFFER: u32 = 0x1100_0000;
 
 pub const WIDTH: u32 = 320;
@@ -48,6 +74,7 @@ pub mod key {
 }
 
 pub struct Machine {
+    pub gpu: Option<MatrixPort>,
     pub ram: Vec<u32>,
     pub framebuffer: Vec<u32>,
     /// Bytes the program printed.
@@ -67,6 +94,7 @@ pub struct Machine {
 impl Machine {
     pub fn new(ram_bytes: usize) -> Self {
         Self {
+            gpu: None,
             ram: vec![0; ram_bytes.div_ceil(4)],
             framebuffer: vec![0; (WIDTH * HEIGHT) as usize],
             console_out: Vec::new(),
@@ -123,6 +151,10 @@ impl Machine {
             SCREEN_W => WIDTH,
             SCREEN_H => HEIGHT,
             RANDOM => self.rng as u32,
+            GPU_A => self.gpu.as_ref()?.a,
+            GPU_B => self.gpu.as_ref()?.b.into(),
+            GPU_OUT => self.gpu.as_ref()?.out,
+            GPU_COUNT => self.gpu.as_ref()?.count,
             a if (FRAMEBUFFER..FRAMEBUFFER + WIDTH * HEIGHT * 4).contains(&a) => {
                 self.framebuffer[((a - FRAMEBUFFER) / 4) as usize]
             }
@@ -162,6 +194,22 @@ impl Machine {
                 }
             }
             SCREEN_SHOW => self.frames += 1,
+            GPU_A => {
+                let port = self.gpu.as_mut()?;
+                let mask = byte_mask(bytes);
+                port.a = (port.a & !mask) | (value & mask);
+            }
+            GPU_B => {
+                let port = self.gpu.as_mut()?;
+                let mask = byte_mask(bytes) as u16;
+                if mask != 0 {
+                    let b = (port.b & !mask) | (value as u16 & mask);
+                    port.out = (port.eval)(port.a, b)?;
+                    port.b = b;
+                    port.count = port.count.wrapping_add(1);
+                }
+            }
+            GPU_OUT | GPU_COUNT if self.gpu.is_some() => {}
             TIMER | KEYBOARD | SCREEN_W | SCREEN_H | RANDOM => {}
             a if (FRAMEBUFFER..FRAMEBUFFER + WIDTH * HEIGHT * 4).contains(&a) => {
                 let p = &mut self.framebuffer[((a - FRAMEBUFFER) / 4) as usize];

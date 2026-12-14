@@ -1,5 +1,5 @@
 <!--
-seviyeler: Simd4, Edge, Triangle, ScanCounter, Fill, Shade, DepthTest, FrameScan, Raster3
+seviyeler: Simd4, Edge, Triangle, ScanCounter, Fill, Shade, DepthTest, FrameScan, Raster3, Dot8, MatVec4, MatMul
 -->
 # A graphics processor: how does a GPU work?
 
@@ -154,3 +154,42 @@ is thousands of them working side by side.
 To try your design on real hardware see the [A real chip](silikon.md) page;
 for the ideas that make processors fast, the [A fast processor](hizli.md)
 page.
+
+## 7. CPU and GPU together
+
+Open **GPU workshop** from Home. Clear the input, draw a letter, name a slot
+and save it. Redraw it with a pixel missing and press **Run**. The four scores
+measure overlap, not probability: 2 × shared pixels / (drawing + template
+pixel counts). Empty images score zero. The profile stores the drawing,
+templates and program.
+
+Load L and **Step** through this program:
+
+```
+ROT
+SHIFT 1 -1
+MATCH
+```
+
+The host rotates clockwise by 90°, then shifts right one and up one.
+SHIFT takes signed x and y offsets from −7 to 7, clipping at the edges.
+MIRROR flips horizontally; INV flips all bits. End with MATCH to dispatch
+eight rows to MatMul. Bit 0 is the leftmost pixel.
+
+Dot8 counts shared bits. MatVec4 compares a drawing row to four template
+rows in parallel. MatMul runs two MatVec4 units with the same four template
+bytes A. B holds the drawing row and 255, low byte first. The low half of
+OUT counts shared pixels, the high half counts template pixels, four bits
+per slot starting at the low end. A=FF070301 and B=FF01 give OUT=83211111.
+**Load into circuit** sends a row to the editor (first template for Dot8,
+first column for MatVec4). Your last passing MatMul replaces the example.
+
+**Run on CPU + GPU** embeds the processed input and templates in RISC-V
+assembly. The CPU dispatches the rows again, sums the results, rounds down
+to whole percentages and draws the bars. Turn Turbo off after solving Cpu
+to use your own processor. Copy the source, edit `palette` and load the `.s`
+file to change the colours.
+
+Write A to 0x10000020, then B to 0x10000024 to compute. Read OUT at
+0x10000028 and the dispatch count since reset at 0x1000002C. In C, include
+`makine.h` and try `mk_matmul(0xFF070301u, 0xFF01u)`.

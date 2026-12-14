@@ -3,8 +3,10 @@ seviyeler:
 -->
 # The computer and programs
 
-When you finish the processor, **🖥 Computer** unlocks on the left. Your
-processor is now connected to memory, a screen, and a keyboard.
+Finishing Cpu unlocks the **🖥 Computer** tab at the top. Your processor is
+connected to memory, a screen, a keyboard and MatMul. To try it earlier,
+open **GPU workshop → Run → Run on CPU + GPU** from Home. You can return to
+the Computer tab with the emulator for the rest of the session.
 
 ![Logic chips on a breadboard](img/foto-breadboard.jpg)
 
@@ -23,10 +25,34 @@ decides what lives at which address:
 | `0x10000004` | time: milliseconds since startup |
 | `0x10000008` | keyboard: the next key event (bit 8 = pressed, low byte = key) |
 | `0x1000000C` | writing here updates the screen |
+| `0x10000010`, `0x10000014` | screen width and height |
+| `0x10000018` | random number |
+| `0x10000020` | GPU A: four rows |
+| `0x10000024` | GPU B: two columns; write to start computation |
+| `0x10000028` | GPU OUT: latest result |
+| `0x1000002C` | GPU dispatch count since reset |
 | `0x11000000` | screen: 320×200 pixels, each one a `0x00RRGGBB` word |
 
 This is called **memory-mapped I/O**. You don't need a special instruction to
 draw on the screen, just `sw`. Real computers mostly work this way too.
+
+## Send data to the GPU
+
+Load this program as a `.s` file. The CPU writes A and B, then reads the
+result into `a0`. When it stops, `a0` should hold `0x83211111` and the GPU
+dispatch count should be 1. Reading the result again does not run MatMul.
+
+```asm
+        li t0, 0x10000020
+        li t1, 0xFF070301
+        sw t1, 0(t0)
+        li t1, 0xFF01
+        sw t1, 4(t0)
+        lw a0, 8(t0)
+        ebreak
+```
+
+See the [GPU page](gpu.md) to decode the result.
 
 ## First program
 

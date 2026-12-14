@@ -362,9 +362,7 @@ fn only_tabs_opened_after_the_first_have_a_close_button() {
         .is_none());
     let and = makine_levels::find("And").unwrap().name();
     let close = h.get_by_label(&format!("Sekmeyi kapat: {and}")).rect();
-    let tab = h
-        .get_by_role_and_label(egui::Role::Button, and)
-        .rect();
+    let tab = h.get_by_role_and_label(egui::Role::Button, and).rect();
     assert!(tab.contains_rect(close), "× sits inside its tab");
     app.borrow_mut().activate_editor_tab(first);
     h.run();

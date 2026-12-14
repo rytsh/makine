@@ -643,7 +643,6 @@ impl App {
                 .small(),
             );
         }
-
     }
 
     /// Worlds, building together and example projects.

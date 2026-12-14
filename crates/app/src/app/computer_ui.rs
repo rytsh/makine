@@ -63,15 +63,42 @@ impl App {
             });
     }
 
+    fn engine(&self, turbo: bool) -> Result<Engine, String> {
+        if turbo || !self.progress.solved("Cpu") {
+            Ok(Engine::Reference(makine_rv::emu::Cpu::new()))
+        } else {
+            Computer::circuit_engine(&self.lib)
+        }
+    }
+
+    pub(super) fn set_turbo(&mut self, turbo: bool) {
+        if self.computer.is_some() {
+            let result = self
+                .engine(turbo)
+                .and_then(|engine| self.computer.as_mut().unwrap().switch_engine(engine));
+            if let Err(e) = result {
+                self.status = Some(e);
+                return;
+            }
+        }
+        self.turbo = turbo;
+        self.debug.slow = false;
+        self.debug.before = None;
+    }
+
+    pub(super) fn new_computer(&mut self, engine: Engine) -> Computer {
+        let mut c = Computer::new(engine);
+        match crate::gpu_lab::compile(&self.progress) {
+            Ok(chip) => c.gpu = Some(chip),
+            Err(e) => self.status = Some(format!("MatMul: {e}")),
+        }
+        c
+    }
+
     /// The computer, created on first use from the current CPU.
     pub(super) fn computer(&mut self) -> Result<&mut Computer, String> {
         if self.computer.is_none() {
-            let engine = if self.turbo || !self.progress.solved("Cpu") {
-                Engine::Reference(makine_rv::emu::Cpu::new())
-            } else {
-                Computer::circuit_engine(&self.lib)?
-            };
-            let mut c = Computer::new(engine);
+            let mut c = self.new_computer(self.engine(self.turbo)?);
             let src = self
                 .progress
                 .program
@@ -87,7 +114,7 @@ impl App {
         Ok(self.computer.as_mut().unwrap())
     }
 
-    pub(super) fn load_program(&mut self, name: &str, bytes: &[u8]) {
+    pub(super) fn load_program(&mut self, name: &str, bytes: &[u8]) -> bool {
         let assembly = if !bytes.starts_with(b"\x7fELF") {
             std::str::from_utf8(bytes)
                 .ok()
@@ -124,17 +151,22 @@ impl App {
                         self.save();
                     }
                 }
+                true
             }
-            Err(e) => self.status = Some(e),
+            Err(e) => {
+                self.status = Some(e);
+                false
+            }
         }
     }
 
     pub(super) fn computer_controls(&mut self, ui: &mut Ui) {
         ui.heading(tr!("Bilgisayar", "Computer"));
+        self.gpu_button(ui);
         ui.label(tr!(
-            "Senin yaptığın RISC-V işlemci, 16 MB RAM, 320×200 ekran, konsol ve klavye. \
+            "RISC-V işlemci, MatMul, 16 MB RAM, 320×200 ekran, konsol ve klavye. \
              Bir örnek seç ya da kendi programını yükle (assembly .s ya da derlenmiş RISC-V ELF).",
-            "The RISC-V processor you built, 16 MB of RAM, a 320×200 screen, a console and a \
+            "RISC-V processor, MatMul, 16 MB of RAM, a 320×200 screen, a console and a \
              keyboard. Pick an example or load your own program (assembly .s or a compiled \
              RISC-V ELF)."
         ));
@@ -183,14 +215,22 @@ impl App {
         }
         ui.separator();
 
-        let mut turbo = self.turbo;
-        ui.checkbox(
-            &mut turbo,
-            tr!(
-                "🚀 Turbo (referans işlemci)",
-                "🚀 Turbo (reference processor)"
+        let has_cpu = self.progress.solved("Cpu");
+        let mut turbo = self.turbo || !has_cpu;
+        ui.add_enabled(
+            has_cpu,
+            egui::Checkbox::new(
+                &mut turbo,
+                tr!(
+                    "🚀 Turbo (referans işlemci)",
+                    "🚀 Turbo (reference processor)"
+                ),
             ),
         )
+        .on_disabled_hover_text(tr!(
+            "Kendi işlemcini kullanmak için Cpu seviyesini tamamla.",
+            "Finish Cpu to use your own processor."
+        ))
         .on_hover_text(tr!(
             "Senin devren yerine doğrudan Rust ile yazılmış bir RISC-V emülatörü kullan. \
              Senin işlemcin testleri bu emülatörle karşılaştırılarak geçti; turbo, Doom gibi \
@@ -199,18 +239,10 @@ impl App {
              passed its tests by being compared with this emulator; turbo runs the hundreds \
              of millions of instructions big programs like Doom need in seconds."
         ));
-        if turbo != self.turbo {
-            self.turbo = turbo;
-            let program = self.computer.as_ref().map(|c| (c.running,));
-            self.computer = None;
-            if let Err(e) = self.computer() {
-                self.status = Some(e);
-            }
-            if let (Some((running,)), Some(c)) = (program, self.computer.as_mut()) {
-                c.running = running;
-            }
+        if has_cpu && turbo != self.turbo {
+            self.set_turbo(turbo);
         }
-        let engine_label = if self.turbo {
+        let engine_label = if self.turbo || !self.progress.solved("Cpu") {
             tr!("Motor: referans emülatör", "Engine: reference emulator")
         } else if self.progress.fast {
             tr!(
@@ -231,6 +263,20 @@ impl App {
             return;
         }
         let (c, debug) = (self.computer.as_mut().unwrap(), &mut self.debug);
+        if let Some(port) = &c.machine.gpu {
+            let model = if self.progress.solved("MatMul") {
+                tr!("kendi devren", "your circuit")
+            } else {
+                tr!("örnek devre", "example circuit")
+            };
+            ui.label(format!("GPU · MatMul ({model}) × {}", port.count));
+            if port.count != 0 {
+                ui.monospace(format!(
+                    "A {:08X}  B {:04X}\nOUT {:08X}",
+                    port.a, port.b, port.out
+                ));
+            }
+        }
         ui.horizontal(|ui| {
             let label = if c.running {
                 tr!("⏸  Durdur", "⏸  Pause")
@@ -302,12 +348,20 @@ impl App {
                  0x10000004  zaman (milisaniye)\n\
                  0x10000008  klavye olayı\n\
                  0x1000000C  ekranı göster\n\
+                 0x10000020  GPU: A\n\
+                 0x10000024  GPU: B yaz ve çalıştır\n\
+                 0x10000028  GPU: sonuç\n\
+                 0x1000002C  GPU: işlem sayısı\n\
                  0x11000000  ekran pikselleri (0x00RRGGBB)",
                 "0x00000000  RAM (programs start here)\n\
                  0x10000000  console (write: print a char, read: a key)\n\
                  0x10000004  time (milliseconds)\n\
                  0x10000008  keyboard event\n\
                  0x1000000C  show the screen\n\
+                 0x10000020  GPU: A\n\
+                 0x10000024  GPU: write B to run\n\
+                 0x10000028  GPU: result\n\
+                 0x1000002C  GPU: dispatch count\n\
                  0x11000000  screen pixels (0x00RRGGBB)"
             ))
             .monospace()

@@ -283,11 +283,12 @@ impl App {
             if close {
                 if self.showing_solution() {
                     self.solution = None;
-                } else if let Some(id) = self
-                    .workspace
-                    .active
-                    .filter(|id| self.workspace.tabs.iter().any(|t| t.id == *id && t.closable))
-                {
+                } else if let Some(id) = self.workspace.active.filter(|id| {
+                    self.workspace
+                        .tabs
+                        .iter()
+                        .any(|t| t.id == *id && t.closable)
+                }) {
                     self.close_editor_tab(id);
                 }
             }

@@ -417,6 +417,25 @@ pub(crate) fn level(chip: &str) -> Option<(&'static str, &'static str)> {
             the depth buffer; the colour screen paints the pixels with write = 1 in colour c. \
             Four coloured triangles, in front of and behind each other, show in the right order.",
         ),
+        "Dot8" => (
+            "Binary Dot Product",
+            "a and b are rows of eight pixels. Count the positions lit in both rows. \
+            For example, 11001010 and 01101001 give 2.\n\n\
+            Each pair of bits gives one product. Sum all eight products; the result is 0..8.",
+        ),
+        "MatVec4" => (
+            "Four Parallel Rows",
+            "The four bytes of a are the rows of a 4×8 binary matrix. Take the dot product \
+            of each row with the same vector x. Row 0 is the low byte. Put its result in \
+            the low four bits of out, followed by the other three four-bit results in order.",
+        ),
+        "MatMul" => (
+            "Matrix Multiplication and Shape Recognition",
+            "Multiply a 4×8 binary matrix A by an 8×2 binary matrix B. Pack a by rows as \
+            in MatVec4 and b by columns: low byte first, high byte second. The low 16 bits \
+            of out hold the first column's MatVec4 result, the high 16 the second's.\n\n\
+            Try your circuit with four shapes on the drawing pad.",
+        ),
         "FastAdd32" => (
             "Fast Adder",
             "Add a + b + c like Adder32, but the longest gate path must be at most 60% of \
